@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anime Shelf: layout options</title>
+<meta name="claude:search" content="Three layout mock-ups for a personal anime watch list in a streaming-service style. Switch between streaming rows, a select screen and a poster wall, and hover or tap a tile to see a placeholder preview. All titles are made up.">
+<style>
+body{margin:0;background:#0d0d10;color:#eee;font:15px system-ui,sans-serif;overflow-x:hidden}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 4vw;position:sticky;top:0;background:#0d0d10ee;z-index:20}
+nav button{background:#222;color:#eee;border:1px solid #444;border-radius:20px;padding:8px 16px;font:inherit;cursor:pointer}
+nav button[aria-pressed=true]{background:#e50914;border-color:#e50914}
+nav small{color:#999;flex-basis:100%}
+h2{margin:0 0 4px;font-size:18px}
+.tile{position:relative;border:0;padding:0;border-radius:6px;overflow:hidden;cursor:pointer;color:#fff;font:inherit;background:linear-gradient(150deg,hsl(var(--h) 65% 42%),hsl(calc(var(--h) + 60) 60% 14%))}
+.tile b{position:absolute;left:8px;right:8px;bottom:8px;text-align:left;text-shadow:0 1px 4px #000;z-index:2}
+.clip{position:absolute;inset:0;opacity:0;pointer-events:none;overflow:hidden}
+.clip i{position:absolute;width:60%;aspect-ratio:1;border-radius:50%;background:hsl(calc(var(--h) + 180) 90% 65% / .6);filter:blur(14px);animation:drift 2.4s ease-in-out infinite alternate}
+.clip i+i{background:hsl(calc(var(--h) + 60) 90% 60% / .6);right:0;bottom:0;animation-duration:1.7s;animation-direction:alternate-reverse}
+.clip span{position:absolute;top:8px;right:8px;font-size:11px;background:#000a;padding:2px 6px;border-radius:4px}
+.on .clip{opacity:1;transition:opacity .3s .35s}
+@keyframes drift{to{transform:translate(60%,40%) scale(1.4)}}
+@media(prefers-reduced-motion:reduce){.clip i{animation:none}}
+/* A: streaming rows */
+.hero{position:relative;height:46vh;min-height:260px;margin:0 0 18px;display:flex;align-items:flex-end;padding:0 4vw 24px;box-sizing:border-box;background:linear-gradient(transparent 50%,#0d0d10),linear-gradient(120deg,hsl(var(--h) 60% 35%),#111)}
+.hero h1{margin:0;font-size:clamp(28px,6vw,60px)}
+.row{display:flex;gap:8px;overflow-x:auto;padding:28px 4vw;scroll-padding:4vw}
+.A section{margin-bottom:-22px}.A h2{padding:0 4vw}
+.A .tile{flex:0 0 220px;aspect-ratio:16/9;transition:transform .25s .25s}
+.A .tile.on{transform:scale(1.25);z-index:5;box-shadow:0 10px 30px #000}
+/* B: select screen */
+.stage{position:relative;height:calc(100vh - 110px);min-height:440px;overflow:hidden}
+.screen{position:absolute;inset:0;background:linear-gradient(150deg,hsl(var(--h) 65% 38%),#0d0d10)}
+.screen .clip{opacity:1}
+.info{position:absolute;left:4vw;bottom:210px;right:4vw}.info h1{margin:0;font-size:clamp(30px,7vw,72px)}
+.strip{position:absolute;bottom:0;left:0;right:0}
+.strip .tile{flex:0 0 100px;aspect-ratio:2/3;opacity:.55;transition:.2s}
+.strip .tile.on{opacity:1;transform:translateY(-12px);outline:3px solid #fff}.strip .clip{display:none}
+/* C: poster wall */
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;padding:10px 4vw 40px}
+.wall .tile{aspect-ratio:2/3;transition:filter .25s,transform .25s}
+.wall:has(.on) .tile:not(.on){filter:brightness(.3)}.wall .tile.on{transform:scale(1.06)}
+</style>
+<nav>
+<button data-v="A">A · Streaming rows</button><button data-v="B">B · Select screen</button><button data-v="C">C · Poster wall</button>
+<small>Made-up titles and moving colours stand in for your shows and their clips. Hover, tap or Tab onto a tile.</small>
+</nav>
+<main></main>
+<script>
+const names=["Paper Comet","Iron Orchard","Night Ferry","Glass Ronin","Salt & Static","Moon Courier","Ember Club","Tidewalker","Quiet Engine","Fox Arcade","Last Bell","Sky Bakery"];
+const shows=names.map((n,i)=>({n,h:(i*67+10)%360}));
+const clip='<span class="clip"><i></i><i></i><span>▶ clip</span></span>';
+const tile=s=>`<button class="tile" style="--h:${s.h}" data-n="${s.n}">${clip}<b>${s.n}</b></button>`;
+const row=(t,l)=>`<section><h2>${t}</h2><div class="row">${l.map(tile).join("")}</div></section>`;
+const views={
+A:()=>`<div class="A"><header class="hero" style="--h:${shows[0].h}"><div><h1>${shows[0].n}</h1><p>Your all-time favourite goes up here.</p></div></header>${row("Top picks",shows.slice(0,8))}${row("Action",shows.slice(3,11))}${row("Comfort rewatches",shows.slice(5))}</div>`,
+B:()=>`<div class="stage"><div class="screen" style="--h:${shows[0].h}">${clip}</div><div class="info"><h1>${shows[0].n}</h1><p>★★★★★ · your rating, year and a one-line note</p></div><div class="strip row">${shows.map(tile).join("")}</div></div>`,
+C:()=>`<div class="wall">${shows.map(tile).join("")}</div>`};
+const main=document.querySelector("main");
+function show(v){main.innerHTML=views[v]();document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));if(v==="B")pick(main.querySelector(".tile"));scrollTo(0,0)}
+function pick(t){main.querySelectorAll(".tile.on").forEach(x=>x.classList.remove("on"));if(!t)return;t.classList.add("on");
+ const sc=main.querySelector(".screen");if(sc){sc.style.setProperty("--h",t.style.getPropertyValue("--h"));main.querySelector(".info h1").textContent=t.dataset.n}}
+for(const e of ["pointerover","focusin","click"])main.addEventListener(e,ev=>{const t=ev.target.closest(".tile");if(t)pick(t)});
+main.addEventListener("pointerout",ev=>{const t=ev.target.closest(".tile");if(t&&!t.contains(ev.relatedTarget)&&!main.querySelector(".stage"))t.classList.remove("on")});
+document.querySelector("nav").addEventListener("click",e=>{if(e.target.dataset.v)show(e.target.dataset.v)});
+show("A");
+</script>
+</html>
