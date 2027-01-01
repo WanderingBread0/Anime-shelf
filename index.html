@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anime Shelf</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08080b;color:#fff;font:16px system-ui,sans-serif;overflow:hidden}
+#stage{position:relative;height:100vh;height:100dvh;overflow:hidden}
+#art,#video,#shade{position:absolute;inset:0;pointer-events:none}
+#art{background:center/cover no-repeat}
+#video{overflow:hidden;opacity:0;transition:opacity .5s;container-type:size}
+#video.playing{opacity:1}
+/* cover the screen like object-fit: cover, slightly oversized to crop YouTube's overlays */
+#video iframe{position:absolute;top:50%;left:50%;width:max(100cqw,177.78cqh);height:max(56.25cqw,100cqh);transform:translate(-50%,-50%) scale(1.15);border:0}
+#shade{background:linear-gradient(transparent 35%,#08080bf2 92%),linear-gradient(90deg,#000a,transparent 60%)}
+#info{position:absolute;left:4vw;right:4vw;bottom:225px;text-shadow:0 2px 10px #000}
+h1{margin:0 0 6px;font-size:clamp(28px,6vw,68px);line-height:1.05}
+#meta,#note{margin:4px 0}
+#strip{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;overflow-x:auto;padding:20px 4vw}
+.tile{flex:0 0 112px;height:168px;position:relative;padding:0;border:0;border-radius:6px;overflow:hidden;background:#222 center/cover;color:#fff;font:600 13px system-ui,sans-serif;opacity:.55;cursor:pointer;transition:opacity .2s,transform .2s}
+.tile span{position:absolute;inset:auto 0 0;padding:24px 6px 6px;background:linear-gradient(transparent,#000d)}
+.tile[aria-current=true]{opacity:1;transform:translateY(-10px);outline:3px solid #fff}
+#sound{position:absolute;top:16px;right:16px;background:#000a;color:#fff;border:1px solid #fff6;border-radius:20px;padding:8px 14px;font:inherit;cursor:pointer}
+</style>
+<div id="stage">
+  <div id="art"></div><div id="video"></div><div id="shade"></div>
+  <button id="sound" aria-pressed="false">🔇 Sound off</button>
+  <div id="info"><h1></h1><p id="meta"></p><p id="note"></p></div>
+  <nav id="strip" aria-label="Shows"></nav>
+</div>
+<script src="shows.js"></script>
+<script>
+const START = 8;      // seconds to skip, to get past trailer logos
+const DELAY = 500;    // rest on a poster this long before the clip loads
+const $ = s => document.querySelector(s);
+const FIELDS = "id title{english romaji} coverImage{extraLarge large} bannerImage seasonYear genres trailer{id site}";
+let sound = false, current = -1, timer, frame;
+
+async function lookUp() {
+  const key = "shelf:" + JSON.stringify(SHOWS.map(s => s.id || s.title));
+  try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && Date.now() - saved.at < 864e5) return saved.list; } catch {}
+  const list = [];
+  for (let i = 0; i < SHOWS.length; i += 10) {
+    const q = SHOWS.slice(i, i + 10).map((s, j) =>
+      `s${j}: Page(perPage:1){media(type:ANIME,${s.id ? "id:" + Number(s.id) : "search:" + JSON.stringify(s.title)}){${FIELDS}}}`).join(" ");
+    const res = await fetch("https://graphql.anilist.co", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: `{${q}}` }) });
+    if (!res.ok) throw new Error("AniList " + res.status);
+    const { data } = await res.json();
+    SHOWS.slice(i, i + 10).forEach((_, j) => list.push(data["s" + j].media[0] || null));
+  }
+  try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), list })); } catch {}
+  return list;
+}
+
+function stop() { clearTimeout(timer); $("#video").classList.remove("playing"); $("#video").replaceChildren(); frame = null; }
+
+function play(id) {
+  stop();
+  if (!id) return;
+  timer = setTimeout(() => {
+    frame = document.createElement("iframe");
+    frame.allow = "autoplay";
+    frame.tabIndex = -1;
+    frame.title = "Trailer";
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&disablekb=1&start=${START}&loop=1&playlist=${encodeURIComponent(id)}&enablejsapi=1`;
+    // ask the player to report its state, so it is only revealed once it is really playing
+    frame.onload = () => frame?.contentWindow.postMessage('{"event":"listening"}', "*");
+    $("#video").append(frame);
+  }, DELAY);
+}
+const tell = func => frame?.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+
+addEventListener("message", e => {
+  if (!frame || e.source !== frame.contentWindow) return;
+  let d; try { d = JSON.parse(e.data); } catch { return; }
+  if (d.info?.playerState === 1) { $("#video").classList.add("playing"); if (sound) tell("unMute"); }
+});
+
+function select(i, shows) {
+  if (i === current) return;
+  current = i;
+  const s = shows[i];
+  [...$("#strip").children].forEach((t, j) => t.setAttribute("aria-current", j === i));
+  $("#art").style.backgroundImage = s.art ? `url("${s.art}")` : "none";
+  $("h1").textContent = s.name;
+  $("#meta").textContent = [s.rating && "★".repeat(s.rating) + "☆".repeat(5 - s.rating), s.year, s.genres].filter(Boolean).join(" · ");
+  $("#note").textContent = s.note || "";
+  play(s.clip);
+}
+
+async function start() {
+  let found = [];
+  try { found = await lookUp(); } catch (err) { console.warn(err); }
+  const shows = SHOWS.map((s, i) => {
+    const m = found[i] || {};
+    return {
+      name: m.title?.english || m.title?.romaji || s.title,
+      cover: m.coverImage?.large,
+      art: m.bannerImage && innerWidth > innerHeight ? m.bannerImage : m.coverImage?.extraLarge,
+      year: m.seasonYear, genres: m.genres?.slice(0, 3).join(", "),
+      clip: s.trailer || (m.trailer?.site === "youtube" ? m.trailer.id : null),
+      rating: Math.min(5, Math.max(0, Math.round(s.rating || 0))), note: s.note
+    };
+  });
+  shows.forEach((s, i) => {
+    const t = document.createElement("button");
+    t.className = "tile";
+    if (s.cover) t.style.backgroundImage = `url("${s.cover}")`;
+    const label = document.createElement("span");
+    label.textContent = s.name;
+    t.append(label);
+    for (const ev of ["pointerenter", "focus", "click"]) t.addEventListener(ev, () => select(i, shows));
+    $("#strip").append(t);
+  });
+  addEventListener("keydown", e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const t = $("#strip").children[(current + step + shows.length) % shows.length];
+    t.focus();
+    t.scrollIntoView({ block: "nearest", inline: "center" });
+  });
+  if (shows.length) select(0, shows);
+}
+
+$("#sound").onclick = e => {
+  sound = !sound;
+  e.target.textContent = sound ? "🔊 Sound on" : "🔇 Sound off";
+  e.target.setAttribute("aria-pressed", sound);
+  tell(sound ? "unMute" : "mute");
+};
+start();
+</script>
+</html>
