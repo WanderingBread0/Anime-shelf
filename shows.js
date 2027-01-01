@@ -8,4 +8,8 @@ const SHOWS = [
   { title: "Solo Leveling", id: 151807 },
   { title: "Assassination Classroom", id: 20755 },
   { title: "Jujutsu Kaisen", id: 113415 },
+  { title: "My Hero Academia", id: 21459 },
+  { title: "One-Punch Man", id: 21087 },
+  { title: "Trigun", id: 6 },
+  { title: "Redline", id: 6675 },
 ];
